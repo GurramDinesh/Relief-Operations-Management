@@ -106,6 +106,11 @@ export function DashboardPage({ stats, onNavigate, onRunSwarm, runningSwarm }) {
               status={integrations?.gemini?.configured ? 'LIVE' : 'SIMULATED'}
               size="xs"
             />
+            {stats.isEphemeral !== false && (
+              <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:text-amber-300">
+                Ephemeral Local Demo (In-Memory)
+              </span>
+            )}
           </div>
           <p className="text-sm text-slate-700 dark:text-slate-300">
             Report disasters, execute the 6-agent AI swarm to synthesize supply, vehicle, and

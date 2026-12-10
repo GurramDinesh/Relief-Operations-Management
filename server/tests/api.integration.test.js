@@ -421,3 +421,43 @@ test('16. Full CRUD coverage: disasters, inventory, vehicles, weather, routes, a
   assert.ok(logsPage.body.data.activityLogs.length <= 2);
   assert.ok(logsPage.body.data.totalLogs >= logsPage.body.data.activityLogs.length);
 });
+
+test('17. Vercel serverless handler initializes safely on cold start and routes /api endpoints', async () => {
+  const { default: serverlessHandler } = await import('../../api/index.js');
+  const serverlessHttp = http.createServer((req, res) => {
+    serverlessHandler(req, res);
+  });
+
+  await new Promise((resolve) => serverlessHttp.listen(0, '127.0.0.1', resolve));
+  const port = serverlessHttp.address().port;
+  const serverlessBase = `http://127.0.0.1:${port}`;
+
+  try {
+    // Health endpoint reports ephemeral LOCAL_DEMO mode honestly
+    const healthRes = await fetch(`${serverlessBase}/api/health`);
+    assert.equal(healthRes.status, 200);
+    const healthBody = await healthRes.json();
+    assert.equal(healthBody.status, 'healthy');
+    assert.equal(healthBody.storageMode, 'LOCAL_DEMO');
+    assert.equal(healthBody.isEphemeral, true);
+
+    // Direct /api/index.js URL normalization check
+    const normalizedHealth = await fetch(`${serverlessBase}/api/index.js/health`);
+    assert.equal(normalizedHealth.status, 200);
+
+    // Non-API routes are not served by serverless API handler (delegated to Vercel static CDN)
+    const staticCheck = await fetch(`${serverlessBase}/`);
+    assert.equal(staticCheck.status, 404);
+
+    // Full Riverdale workflow via serverless handler
+    const loadRes = await fetch(`${serverlessBase}/api/demo/load`, { method: 'POST' });
+    assert.equal(loadRes.status, 200);
+
+    const swarmRes = await fetch(`${serverlessBase}/api/agents/run-all`, { method: 'POST' });
+    assert.equal(swarmRes.status, 200);
+    const swarmBody = await swarmRes.json();
+    assert.ok(swarmBody.data.plan.orderIds.length >= 2);
+  } finally {
+    await new Promise((resolve) => serverlessHttp.close(resolve));
+  }
+});

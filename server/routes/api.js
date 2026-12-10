@@ -43,12 +43,19 @@ const router = Router();
 
 // Health check
 router.get('/health', (_req, res) => {
+  const storageMode = dataStore.getStorageMode();
   res.json({
     success: true,
     status: 'healthy',
     service: 'rescuenet-ai',
     timestamp: new Date().toISOString(),
-    storageMode: dataStore.getStorageMode(),
+    runtime: process.env.VERCEL ? 'vercel-serverless' : process.env.K_SERVICE ? 'cloud-run' : 'node-server',
+    storageMode,
+    isEphemeral: storageMode === 'LOCAL_DEMO',
+    persistenceNotice:
+      storageMode === 'LOCAL_DEMO'
+        ? 'Ephemeral in-memory demo storage: data resets on restart or serverless cold start.'
+        : 'Persistent cloud storage active.',
     integrations: getIntegrationStatus(),
   });
 });

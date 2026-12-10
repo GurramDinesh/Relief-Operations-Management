@@ -80,6 +80,7 @@ class DataStore {
     this.firestoreEnabled = false;
     this._persistenceHook = null;
     this._txQueue = Promise.resolve();
+    this._initPromise = null;
   }
 
   async init() {
@@ -87,6 +88,19 @@ class DataStore {
     if (this.firestoreEnabled) {
       await this.hydrateFromFirestore();
     }
+  }
+
+  /**
+   * Idempotent cold-start initializer safe for concurrent serverless requests.
+   */
+  ensureInitialized() {
+    if (!this._initPromise) {
+      this._initPromise = this.init().catch((err) => {
+        this._initPromise = null;
+        throw err;
+      });
+    }
+    return this._initPromise;
   }
 
   /**

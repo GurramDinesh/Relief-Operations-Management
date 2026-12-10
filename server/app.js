@@ -6,6 +6,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import apiRouter from './routes/api.js';
+import dataStore from './services/dataStore.js';
 import { notFoundHandler, errorHandler } from './middleware/errorHandler.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -53,7 +54,7 @@ function buildCorsOptions() {
   };
 }
 
-export function createApp() {
+export function createApp({ serveStatic = true } = {}) {
   const app = express();
 
   app.disable('x-powered-by');
@@ -100,6 +101,16 @@ export function createApp() {
     return next();
   });
 
+  // Safe lazy initialization for serverless cold starts
+  app.use('/api', async (_req, _res, next) => {
+    try {
+      await dataStore.ensureInitialized();
+      return next();
+    } catch (err) {
+      return next(err);
+    }
+  });
+
   // General API rate limit + stricter rate limit for compute/agent/mutation bursts
   const apiLimiter = rateLimit({
     windowMs: 60 * 1000,
@@ -130,9 +141,9 @@ export function createApp() {
   // API endpoints
   app.use('/api', apiRouter);
 
-  // Serve production frontend build when available
+  // Serve production frontend build when enabled (local & Cloud Run; Vercel uses static CDN)
   const clientDistPath = path.resolve(__dirname, '..', 'client', 'dist');
-  if (fs.existsSync(clientDistPath)) {
+  if (serveStatic && fs.existsSync(clientDistPath)) {
     app.use(express.static(clientDistPath));
     app.get('*', (req, res, next) => {
       if (req.path.startsWith('/api/')) return next();

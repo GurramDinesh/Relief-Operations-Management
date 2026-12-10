@@ -30,7 +30,7 @@ export function getIntegrationStatus() {
       mode: firestoreConfigured ? 'LIVE' : 'LOCAL_DEMO',
       description: firestoreConfigured
         ? 'Firestore persistence enabled via service credentials.'
-        : 'Firestore credentials not set. Using local in-memory operational store.',
+        : 'Using ephemeral in-memory LOCAL_DEMO store (temporary; resets on restart or serverless cold start).',
     },
     maps: {
       name: 'Google Maps Platform',

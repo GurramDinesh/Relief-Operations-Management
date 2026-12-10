@@ -94,6 +94,7 @@ export function getDashboardStats(_req, res) {
       ),
       integrations: getIntegrationStatus(),
       storageMode: dataStore.getStorageMode(),
+      isEphemeral: dataStore.getStorageMode() === 'LOCAL_DEMO',
     },
   });
 }
@@ -127,6 +128,8 @@ export function getSystemLogsAndStatus(req, res) {
       agentRuns: Object.values(dataStore.state.agentRuns),
       integrations: getIntegrationStatus(),
       storageMode: dataStore.getStorageMode(),
+      isEphemeral: dataStore.getStorageMode() === 'LOCAL_DEMO',
+      runtime: process.env.VERCEL ? 'vercel-serverless' : process.env.K_SERVICE ? 'cloud-run' : 'node-server',
       uptimeSeconds: Math.round(process.uptime()),
       nodeVersion: process.version,
     },

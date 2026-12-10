@@ -18,8 +18,12 @@ export function SettingsPage({ systemStatus, theme, onToggleTheme }) {
               Google Services &amp; Data Source Status
             </h2>
           </div>
-          <span className="font-mono text-xs text-slate-500 dark:text-slate-400">
-            Storage: {systemStatus?.storageMode || 'LOCAL_DEMO'} · Node{' '}
+          <span className="font-mono text-xs text-slate-600 dark:text-slate-400">
+            Storage:{' '}
+            {systemStatus?.storageMode === 'FIRESTORE_LIVE'
+              ? 'FIRESTORE_LIVE (Persistent)'
+              : 'LOCAL_DEMO (Ephemeral / In-Memory)'}{' '}
+            · Runtime: {systemStatus?.runtime || 'node-server'} · Node{' '}
             {systemStatus?.nodeVersion || 'v20+'}
           </span>
         </div>
