@@ -112,11 +112,18 @@ export function loadDemoScenario(_req, res) {
   });
 }
 
-export function getSystemLogsAndStatus(_req, res) {
+export function getSystemLogsAndStatus(req, res) {
+  const limitRaw = Number(req.query.limit);
+  const offsetRaw = Number(req.query.offset);
+  const limit = Number.isFinite(limitRaw) && limitRaw > 0 ? Math.min(200, Math.round(limitRaw)) : 100;
+  const offset = Number.isFinite(offsetRaw) && offsetRaw >= 0 ? Math.round(offsetRaw) : 0;
+
+  const allLogs = dataStore.state.activityLogs;
   res.json({
     success: true,
     data: {
-      activityLogs: dataStore.state.activityLogs,
+      activityLogs: allLogs.slice(offset, offset + limit),
+      totalLogs: allLogs.length,
       agentRuns: Object.values(dataStore.state.agentRuns),
       integrations: getIntegrationStatus(),
       storageMode: dataStore.getStorageMode(),

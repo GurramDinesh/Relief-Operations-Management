@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { asyncHandler } from '../middleware/errorHandler.js';
 import {
   listDisasters,
   getDisasterById,
@@ -60,7 +61,7 @@ router.put('/disasters/:id', updateDisaster);
 router.delete('/disasters/:id', deleteDisaster);
 
 // Weather
-router.get('/weather', listWeather);
+router.get('/weather', asyncHandler(listWeather));
 router.get('/weather/:location', getWeatherByLocation);
 
 // Inventory
@@ -75,19 +76,19 @@ router.put('/vehicles/:id', updateVehicle);
 
 // Routes
 router.get('/routes/network', getRouteNetwork);
-router.post('/routes/optimize', optimizeRoute);
+router.post('/routes/optimize', asyncHandler(optimizeRoute));
 
 // AI Agents (register /run-all before /:agentName/run)
 router.get('/agents', listAgents);
-router.post('/agents/run-all', runAllAgents);
-router.post('/agents/:agentName/run', runSingleAgent);
+router.post('/agents/run-all', asyncHandler(runAllAgents));
+router.post('/agents/:agentName/run', asyncHandler(runSingleAgent));
 
 // Relief Operations
 router.get('/relief-orders', listReliefOrders);
-router.post('/relief-orders', createReliefOrder);
-router.post('/relief-orders/:id/approve', approveReliefOrder);
-router.post('/relief-orders/:id/reject', rejectReliefOrder);
-router.put('/relief-orders/:id/status', updateReliefOrderStatus);
+router.post('/relief-orders', asyncHandler(createReliefOrder));
+router.post('/relief-orders/:id/approve', asyncHandler(approveReliefOrder));
+router.post('/relief-orders/:id/reject', asyncHandler(rejectReliefOrder));
+router.put('/relief-orders/:id/status', asyncHandler(updateReliefOrderStatus));
 
 // Dashboard, Demo & System
 router.get('/dashboard/stats', getDashboardStats);

@@ -1,7 +1,7 @@
 import dataStore from '../services/dataStore.js';
 import { validateOrderStatus, sanitizeString } from '../middleware/validation.js';
 import { optimizeSingleRoute } from '../agents/routeAgent.js';
-import { runWeatherAgent } from '../agents/weatherAgent.js';
+import { evaluateWeatherTelemetry } from '../agents/weatherAgent.js';
 
 class HttpError extends Error {
   constructor(statusCode, message) {
@@ -160,7 +160,7 @@ export async function createReliefOrder(req, res) {
     });
   }
 
-  const weatherOutput = await runWeatherAgent({
+  const weatherOutput = evaluateWeatherTelemetry({
     weather: dataStore.state.weather,
     disasters: dataStore.state.disasters,
   });

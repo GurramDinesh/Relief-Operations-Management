@@ -85,6 +85,19 @@ export function deleteDisaster(req, res) {
     return res.status(404).json({ success: false, error: 'Disaster report not found.' });
   }
 
+  const target = dataStore.state.disasters[idx];
+  const activeLinkedOrder = dataStore.state.reliefOrders.find(
+    (o) =>
+      o.disasterId === target.id &&
+      ['Approved', 'Assigned', 'In Transit'].includes(o.status)
+  );
+  if (activeLinkedOrder) {
+    return res.status(409).json({
+      success: false,
+      error: `Cannot delete disaster ${target.id} while relief order ${activeLinkedOrder.id} is "${activeLinkedOrder.status}".`,
+    });
+  }
+
   const [removed] = dataStore.state.disasters.splice(idx, 1);
   dataStore.deleteDoc('rescuenet_disasters', removed.id);
   dataStore.addLog({

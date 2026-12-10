@@ -1,6 +1,6 @@
 import dataStore from '../services/dataStore.js';
 import { validateRouteRequest } from '../middleware/validation.js';
-import { runWeatherAgent } from '../agents/weatherAgent.js';
+import { evaluateWeatherTelemetry } from '../agents/weatherAgent.js';
 import { optimizeSingleRoute } from '../agents/routeAgent.js';
 import { ROAD_NETWORK_NODES, ROAD_NETWORK_EDGES } from '../data/demoScenario.js';
 
@@ -14,7 +14,7 @@ export async function optimizeRoute(req, res) {
     });
   }
 
-  const weatherOutput = await runWeatherAgent({
+  const weatherOutput = evaluateWeatherTelemetry({
     weather: dataStore.state.weather,
     disasters: dataStore.state.disasters,
   });

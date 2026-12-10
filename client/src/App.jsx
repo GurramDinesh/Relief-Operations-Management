@@ -1,16 +1,45 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { api } from './services/api';
 import { NAV_ITEMS, Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
 import { DashboardPage } from './pages/DashboardPage';
-import { DisastersPage } from './pages/DisastersPage';
-import { WeatherPage } from './pages/WeatherPage';
-import { InventoryPage } from './pages/InventoryPage';
-import { VehiclesPage } from './pages/VehiclesPage';
-import { RoutesPage } from './pages/RoutesPage';
-import { AgentsPage } from './pages/AgentsPage';
-import { OperationsPage } from './pages/OperationsPage';
-import { SettingsPage } from './pages/SettingsPage';
+
+const DisastersPage = lazy(() =>
+  import('./pages/DisastersPage').then((m) => ({ default: m.DisastersPage }))
+);
+const WeatherPage = lazy(() =>
+  import('./pages/WeatherPage').then((m) => ({ default: m.WeatherPage }))
+);
+const InventoryPage = lazy(() =>
+  import('./pages/InventoryPage').then((m) => ({ default: m.InventoryPage }))
+);
+const VehiclesPage = lazy(() =>
+  import('./pages/VehiclesPage').then((m) => ({ default: m.VehiclesPage }))
+);
+const RoutesPage = lazy(() =>
+  import('./pages/RoutesPage').then((m) => ({ default: m.RoutesPage }))
+);
+const AgentsPage = lazy(() =>
+  import('./pages/AgentsPage').then((m) => ({ default: m.AgentsPage }))
+);
+const OperationsPage = lazy(() =>
+  import('./pages/OperationsPage').then((m) => ({ default: m.OperationsPage }))
+);
+const SettingsPage = lazy(() =>
+  import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage }))
+);
+
+function PageLoadingFallback() {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="flex h-48 items-center justify-center rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-600 dark:border-slate-800 dark:bg-navy-900 dark:text-slate-300"
+    >
+      Loading operational view...
+    </div>
+  );
+}
 
 export default function App() {
   const [activePage, setActivePage] = useState('dashboard');
@@ -50,56 +79,94 @@ export default function App() {
     }
   }, [theme]);
 
+  const networkLoadedRef = useRef(false);
+
+  const refreshSlices = useCallback(
+    async (keys) => {
+      try {
+        const fetchers = {
+          stats: () => api.getDashboardStats().then((r) => setStats(r.data)),
+          disasters: () => api.getDisasters().then((r) => setDisasters(r.data)),
+          weather: () => api.getWeather().then((r) => setWeatherState(r)),
+          inventory: () => api.getInventory().then((r) => setInventory(r.data)),
+          vehicles: () => api.getVehicles().then((r) => setVehicles(r.data)),
+          network: () =>
+            api.getRouteNetwork().then((r) => {
+              setNetwork(r.data);
+              networkLoadedRef.current = true;
+            }),
+          agents: () => api.getAgents().then((r) => setAgents(r.data)),
+          reliefOrders: () =>
+            api
+              .getReliefOrders()
+              .then((r) => setOrdersData({ data: r.data, plans: r.plans || [] })),
+          systemStatus: () => api.getSystemStatus().then((r) => setSystemStatus(r.data)),
+        };
+
+        const results = await Promise.allSettled(
+          keys.filter((k) => fetchers[k]).map((k) => fetchers[k]())
+        );
+
+        const firstFailed = results.find((r) => r.status === 'rejected');
+        if (firstFailed) {
+          notify(`Partial sync issue: ${firstFailed.reason?.message || 'Refresh failed'}`, 'error');
+        }
+      } catch (err) {
+        notify(`Failed to sync operations data: ${err.message}`, 'error');
+      }
+    },
+    [notify]
+  );
+
   const refreshAll = useCallback(async () => {
-    try {
-      const results = await Promise.allSettled([
-        api.getDashboardStats(),
-        api.getDisasters(),
-        api.getWeather(),
-        api.getInventory(),
-        api.getVehicles(),
-        api.getRouteNetwork(),
-        api.getAgents(),
-        api.getReliefOrders(),
-        api.getSystemStatus(),
-      ]);
-
-      const [
-        statsRes,
-        disastersRes,
-        weatherRes,
-        invRes,
-        vehRes,
-        netRes,
-        agentsRes,
-        ordersRes,
-        sysRes,
-      ] = results;
-
-      if (statsRes.status === 'fulfilled') setStats(statsRes.value.data);
-      if (disastersRes.status === 'fulfilled') setDisasters(disastersRes.value.data);
-      if (weatherRes.status === 'fulfilled') setWeatherState(weatherRes.value);
-      if (invRes.status === 'fulfilled') setInventory(invRes.value.data);
-      if (vehRes.status === 'fulfilled') setVehicles(vehRes.value.data);
-      if (netRes.status === 'fulfilled') setNetwork(netRes.value.data);
-      if (agentsRes.status === 'fulfilled') setAgents(agentsRes.value.data);
-      if (ordersRes.status === 'fulfilled') {
-        setOrdersData({ data: ordersRes.value.data, plans: ordersRes.value.plans || [] });
-      }
-      if (sysRes.status === 'fulfilled') setSystemStatus(sysRes.value.data);
-
-      const firstFailed = results.find((r) => r.status === 'rejected');
-      if (firstFailed) {
-        notify(`Partial sync issue: ${firstFailed.reason?.message || 'Refresh failed'}`, 'error');
-      }
-    } catch (err) {
-      notify(`Failed to sync operations data: ${err.message}`, 'error');
+    const keys = [
+      'stats',
+      'disasters',
+      'weather',
+      'inventory',
+      'vehicles',
+      'agents',
+      'reliefOrders',
+      'systemStatus',
+    ];
+    if (!networkLoadedRef.current) {
+      keys.push('network');
     }
-  }, [notify]);
+    await refreshSlices(keys);
+  }, [refreshSlices]);
 
   useEffect(() => {
     refreshAll();
   }, [refreshAll]);
+
+  const refreshDisasters = useCallback(
+    () => refreshSlices(['stats', 'disasters', 'systemStatus']),
+    [refreshSlices]
+  );
+  const refreshInventory = useCallback(
+    () => refreshSlices(['stats', 'inventory', 'systemStatus']),
+    [refreshSlices]
+  );
+  const refreshVehicles = useCallback(
+    () => refreshSlices(['stats', 'vehicles', 'systemStatus']),
+    [refreshSlices]
+  );
+  const refreshAgents = useCallback(
+    () => refreshSlices(['stats', 'agents', 'disasters', 'reliefOrders', 'systemStatus']),
+    [refreshSlices]
+  );
+  const refreshOperations = useCallback(
+    () =>
+      refreshSlices([
+        'stats',
+        'reliefOrders',
+        'inventory',
+        'vehicles',
+        'disasters',
+        'systemStatus',
+      ]),
+    [refreshSlices]
+  );
 
   const handleLoadDemo = async () => {
     setLoadingDemo(true);
@@ -145,6 +212,13 @@ export default function App() {
 
   return (
     <div className="flex min-h-screen bg-slate-50 text-slate-900 dark:bg-navy-950 dark:text-slate-100">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-cyan-600 focus:px-4 focus:py-2 focus:text-xs focus:font-semibold focus:text-white focus:shadow-lg"
+      >
+        Skip to main content
+      </a>
+
       <Sidebar
         activePage={activePage}
         onSelectPage={setActivePage}
@@ -159,6 +233,7 @@ export default function App() {
           theme={theme}
           onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
           onOpenMobile={() => setMobileOpen(true)}
+          mobileOpen={mobileOpen}
           onLoadDemo={handleLoadDemo}
           onRunSwarm={handleRunSwarm}
           loadingDemo={loadingDemo}
@@ -166,71 +241,76 @@ export default function App() {
           storageMode={stats?.storageMode}
         />
 
-        <main className="flex-1 p-4 sm:p-6">
-          {activePage === 'dashboard' && (
-            <DashboardPage
-              stats={stats}
-              onNavigate={setActivePage}
-              onRunSwarm={handleRunSwarm}
-              runningSwarm={runningSwarm}
-            />
-          )}
-          {activePage === 'disasters' && (
-            <DisastersPage
-              disasters={disasters}
-              onRefresh={refreshAll}
-              notify={notify}
-            />
-          )}
-          {activePage === 'weather' && <WeatherPage weatherState={weatherState} />}
-          {activePage === 'inventory' && (
-            <InventoryPage
-              inventory={inventory}
-              onRefresh={refreshAll}
-              notify={notify}
-            />
-          )}
-          {activePage === 'vehicles' && (
-            <VehiclesPage
-              vehicles={vehicles}
-              onRefresh={refreshAll}
-              notify={notify}
-            />
-          )}
-          {activePage === 'routes' && (
-            <RoutesPage
-              network={network}
-              weatherState={weatherState}
-              notify={notify}
-            />
-          )}
-          {activePage === 'agents' && (
-            <AgentsPage
-              agents={agents}
-              onRefresh={refreshAll}
-              onRunSwarm={handleRunSwarm}
-              runningSwarm={runningSwarm}
-              notify={notify}
-              onNavigate={setActivePage}
-            />
-          )}
-          {activePage === 'operations' && (
-            <OperationsPage
-              orders={ordersData.data}
-              plans={ordersData.plans}
-              onRefresh={refreshAll}
-              onRunSwarm={handleRunSwarm}
-              runningSwarm={runningSwarm}
-              notify={notify}
-            />
-          )}
-          {activePage === 'settings' && (
-            <SettingsPage
-              systemStatus={systemStatus}
-              theme={theme}
-              onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
-            />
-          )}
+        <main id="main-content" tabIndex={-1} className="flex-1 p-4 focus:outline-none sm:p-6">
+          <Suspense fallback={<PageLoadingFallback />}>
+            {activePage === 'dashboard' && (
+              <DashboardPage
+                stats={stats}
+                onNavigate={setActivePage}
+                onRunSwarm={handleRunSwarm}
+                runningSwarm={runningSwarm}
+              />
+            )}
+            {activePage === 'disasters' && (
+              <DisastersPage
+                disasters={disasters}
+                onRefresh={refreshDisasters}
+                notify={notify}
+              />
+            )}
+            {activePage === 'weather' && <WeatherPage weatherState={weatherState} />}
+            {activePage === 'inventory' && (
+              <InventoryPage
+                inventory={inventory}
+                onRefresh={refreshInventory}
+                notify={notify}
+              />
+            )}
+            {activePage === 'vehicles' && (
+              <VehiclesPage
+                vehicles={vehicles}
+                onRefresh={refreshVehicles}
+                notify={notify}
+              />
+            )}
+            {activePage === 'routes' && (
+              <RoutesPage
+                network={network}
+                weatherState={weatherState}
+                notify={notify}
+              />
+            )}
+            {activePage === 'agents' && (
+              <AgentsPage
+                agents={agents}
+                onRefresh={refreshAgents}
+                onRunSwarm={handleRunSwarm}
+                runningSwarm={runningSwarm}
+                notify={notify}
+                onNavigate={setActivePage}
+              />
+            )}
+            {activePage === 'operations' && (
+              <OperationsPage
+                orders={ordersData.data}
+                plans={ordersData.plans}
+                disasters={disasters}
+                inventory={inventory}
+                vehicles={vehicles}
+                onRefresh={refreshOperations}
+                onRunSwarm={handleRunSwarm}
+                runningSwarm={runningSwarm}
+                notify={notify}
+              />
+            )}
+            {activePage === 'settings' && (
+              <SettingsPage
+                systemStatus={systemStatus}
+                theme={theme}
+                onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+              />
+            )}
+          </Suspense>
         </main>
       </div>
 

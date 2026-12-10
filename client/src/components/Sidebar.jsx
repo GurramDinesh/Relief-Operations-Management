@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import {
   Activity,
   Bot,
@@ -32,6 +32,15 @@ export function Sidebar({
   mobileOpen,
   onCloseMobile,
 }) {
+  useEffect(() => {
+    if (!mobileOpen) return undefined;
+    const handleKey = (e) => {
+      if (e.key === 'Escape') onCloseMobile();
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [mobileOpen, onCloseMobile]);
+
   return (
     <>
       {mobileOpen && (
@@ -43,6 +52,7 @@ export function Sidebar({
       )}
 
       <aside
+        id="primary-sidebar"
         aria-label="Primary Navigation"
         className={`fixed inset-y-0 left-0 z-50 flex w-64 flex-col border-r border-slate-200 bg-white transition-transform duration-200 dark:border-slate-800/80 dark:bg-navy-950 lg:static lg:translate-x-0 ${
           mobileOpen ? 'translate-x-0' : '-translate-x-full'

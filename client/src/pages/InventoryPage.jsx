@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { AlertTriangle, Minus, PackagePlus, Plus } from 'lucide-react';
 import { api } from '../services/api';
 import { StatusBadge } from '../components/StatusBadge';
@@ -15,7 +15,10 @@ export function InventoryPage({ inventory, onRefresh, notify }) {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
-  const lowStockItems = inventory.filter((i) => i.availableStock <= i.minThreshold);
+  const lowStockItems = useMemo(
+    () => inventory.filter((i) => i.availableStock <= i.minThreshold),
+    [inventory]
+  );
 
   const handleAdd = async (e) => {
     e.preventDefault();
@@ -99,8 +102,9 @@ export function InventoryPage({ inventory, onRefresh, notify }) {
           <form onSubmit={handleAdd} className="space-y-3.5" noValidate>
             {error && (
               <div
+                id="inventory-form-error"
                 role="alert"
-                className="rounded-lg border border-red-500/40 bg-red-500/10 p-3 text-xs text-red-600 dark:text-red-300"
+                className="rounded-lg border border-red-500/40 bg-red-500/10 p-3 text-xs text-red-700 dark:text-red-300"
               >
                 {error}
               </div>
@@ -117,6 +121,8 @@ export function InventoryPage({ inventory, onRefresh, notify }) {
                 id="inv-name"
                 type="text"
                 required
+                aria-invalid={Boolean(error && form.name.trim().length < 2)}
+                aria-describedby={error ? 'inventory-form-error' : undefined}
                 placeholder="e.g., Portable Water Filters"
                 value={form.name}
                 onChange={(e) => setForm({ ...form, name: e.target.value })}

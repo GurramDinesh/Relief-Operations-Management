@@ -11,33 +11,96 @@ import { notFoundHandler, errorHandler } from './middleware/errorHandler.js';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+function buildCorsOptions() {
+  const configured = process.env.CORS_ORIGIN?.trim();
+  if (configured) {
+    const allowlist = configured.split(',').map((o) => o.trim()).filter(Boolean);
+    return {
+      origin(origin, callback) {
+        // Allow same-origin / server-to-server requests with no Origin header
+        if (!origin || allowlist.includes(origin)) {
+          return callback(null, true);
+        }
+        const err = new Error('Origin not allowed by CORS policy');
+        err.statusCode = 403;
+        return callback(err);
+      },
+      methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+      credentials: false,
+    };
+  }
+
+  // In production without CORS_ORIGIN, restrict to same-origin (no cross-origin reflection)
+  if (process.env.NODE_ENV === 'production') {
+    return {
+      origin: false,
+      methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+      credentials: false,
+    };
+  }
+
+  // In local development, allow Vite dev server & local Express origin
+  const devAllowlist = ['http://localhost:5173', 'http://127.0.0.1:5173', 'http://localhost:8080'];
+  return {
+    origin(origin, callback) {
+      if (!origin || devAllowlist.includes(origin)) {
+        return callback(null, true);
+      }
+      return callback(null, false);
+    },
+    methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+    credentials: false,
+  };
+}
+
 export function createApp() {
   const app = express();
 
-  // Security headers
+  app.disable('x-powered-by');
+  app.set('trust proxy', 1);
+
+  // Security headers with strict CSP compatible with Vite production assets
   app.use(
     helmet({
-      contentSecurityPolicy: false,
+      contentSecurityPolicy: {
+        directives: {
+          defaultSrc: ["'self'"],
+          scriptSrc: ["'self'"],
+          styleSrc: ["'self'", "'unsafe-inline'"],
+          imgSrc: ["'self'", 'data:'],
+          fontSrc: ["'self'", 'data:'],
+          connectSrc: ["'self'"],
+          objectSrc: ["'none'"],
+          baseUri: ["'self'"],
+          frameAncestors: ["'none'"],
+          formAction: ["'self'"],
+          upgradeInsecureRequests: process.env.FORCE_HTTPS === 'true' ? [] : null,
+        },
+      },
       crossOriginEmbedderPolicy: false,
     })
   );
 
   // CORS configuration
-  const allowedOrigin = process.env.CORS_ORIGIN?.trim();
-  app.use(
-    cors({
-      origin: allowedOrigin
-        ? allowedOrigin.split(',').map((o) => o.trim())
-        : true,
-      methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
-      credentials: false,
-    })
-  );
+  app.use(cors(buildCorsOptions()));
 
-  // Body parsing with size cap
+  // Body parsing with strict size cap
   app.use(express.json({ limit: '256kb' }));
 
-  // Basic rate limiting for API routes
+  // Reject non-object JSON payloads on write endpoints to prevent prototype/type confusion
+  app.use('/api', (req, res, next) => {
+    if (['POST', 'PUT', 'PATCH'].includes(req.method) && req.body !== undefined) {
+      if (typeof req.body !== 'object' || req.body === null || Array.isArray(req.body)) {
+        return res.status(400).json({
+          success: false,
+          error: 'Request payload must be a JSON object.',
+        });
+      }
+    }
+    return next();
+  });
+
+  // General API rate limit + stricter rate limit for compute/agent/mutation bursts
   const apiLimiter = rateLimit({
     windowMs: 60 * 1000,
     limit: 300,
@@ -48,7 +111,21 @@ export function createApp() {
       error: 'Too many requests, please wait a moment before retrying.',
     },
   });
+  const computeLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    limit: 60,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    message: {
+      success: false,
+      error: 'Rate limit exceeded for compute/agent operations. Please wait briefly.',
+    },
+  });
+
   app.use('/api', apiLimiter);
+  app.use('/api/agents', computeLimiter);
+  app.use('/api/demo', computeLimiter);
+  app.use('/api/routes/optimize', computeLimiter);
 
   // API endpoints
   app.use('/api', apiRouter);

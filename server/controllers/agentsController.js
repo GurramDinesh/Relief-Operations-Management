@@ -118,6 +118,46 @@ export function listAgents(_req, res) {
   res.json({ success: true, data: agents });
 }
 
+async function getOrRunWeather() {
+  return (
+    dataStore.state.agentRuns.weather?.output ||
+    (await runWeatherAgent({
+      weather: dataStore.state.weather,
+      disasters: dataStore.state.disasters,
+    }))
+  );
+}
+
+async function resolveUpstreamOutputs(targetAgent) {
+  const weatherOutput = await getOrRunWeather();
+  if (targetAgent === 'disaster') return { weatherOutput };
+
+  const disasterOutput =
+    dataStore.state.agentRuns.disaster?.output ||
+    (await runDisasterAgent({
+      disasters: dataStore.state.disasters,
+      weatherOutput,
+    }));
+  if (targetAgent === 'supply') return { weatherOutput, disasterOutput };
+
+  const supplyOutput =
+    dataStore.state.agentRuns.supply?.output ||
+    (await runSupplyAgent({
+      inventory: dataStore.state.inventory,
+      disasterOutput,
+    }));
+  if (targetAgent === 'vehicle') return { weatherOutput, disasterOutput, supplyOutput };
+
+  const vehicleOutput =
+    dataStore.state.agentRuns.vehicle?.output ||
+    (await runVehicleAgent({
+      vehicles: dataStore.state.vehicles,
+      supplyOutput,
+      weatherOutput,
+    }));
+  return { weatherOutput, disasterOutput, supplyOutput, vehicleOutput };
+}
+
 export async function runSingleAgent(req, res) {
   const agentName = (req.params.agentName || '').toLowerCase();
   const validIds = AGENT_DEFINITIONS.map((a) => a.id);
@@ -142,12 +182,7 @@ export async function runSingleAgent(req, res) {
       disasters: dataStore.state.disasters,
     });
   } else if (agentName === 'disaster') {
-    const weatherOutput =
-      dataStore.state.agentRuns.weather?.output ||
-      (await runWeatherAgent({
-        weather: dataStore.state.weather,
-        disasters: dataStore.state.disasters,
-      }));
+    const { weatherOutput } = await resolveUpstreamOutputs('disaster');
     inputSummary = {
       disastersCount: dataStore.state.disasters.length,
       weatherRiskInput: weatherOutput.overallWeatherRisk,
@@ -157,18 +192,7 @@ export async function runSingleAgent(req, res) {
       weatherOutput,
     });
   } else if (agentName === 'supply') {
-    const weatherOutput =
-      dataStore.state.agentRuns.weather?.output ||
-      (await runWeatherAgent({
-        weather: dataStore.state.weather,
-        disasters: dataStore.state.disasters,
-      }));
-    const disasterOutput =
-      dataStore.state.agentRuns.disaster?.output ||
-      (await runDisasterAgent({
-        disasters: dataStore.state.disasters,
-        weatherOutput,
-      }));
+    const { disasterOutput } = await resolveUpstreamOutputs('supply');
     inputSummary = {
       inventoryPools: dataStore.state.inventory.length,
       incidentsAnalysed: disasterOutput.assessments.length,
@@ -178,24 +202,7 @@ export async function runSingleAgent(req, res) {
       disasterOutput,
     });
   } else if (agentName === 'vehicle') {
-    const weatherOutput =
-      dataStore.state.agentRuns.weather?.output ||
-      (await runWeatherAgent({
-        weather: dataStore.state.weather,
-        disasters: dataStore.state.disasters,
-      }));
-    const disasterOutput =
-      dataStore.state.agentRuns.disaster?.output ||
-      (await runDisasterAgent({
-        disasters: dataStore.state.disasters,
-        weatherOutput,
-      }));
-    const supplyOutput =
-      dataStore.state.agentRuns.supply?.output ||
-      (await runSupplyAgent({
-        inventory: dataStore.state.inventory,
-        disasterOutput,
-      }));
+    const { weatherOutput, supplyOutput } = await resolveUpstreamOutputs('vehicle');
     inputSummary = {
       fleetSize: dataStore.state.vehicles.length,
       allocationsCount: supplyOutput.allocations.length,
@@ -206,31 +213,7 @@ export async function runSingleAgent(req, res) {
       weatherOutput,
     });
   } else if (agentName === 'route') {
-    const weatherOutput =
-      dataStore.state.agentRuns.weather?.output ||
-      (await runWeatherAgent({
-        weather: dataStore.state.weather,
-        disasters: dataStore.state.disasters,
-      }));
-    const disasterOutput =
-      dataStore.state.agentRuns.disaster?.output ||
-      (await runDisasterAgent({
-        disasters: dataStore.state.disasters,
-        weatherOutput,
-      }));
-    const supplyOutput =
-      dataStore.state.agentRuns.supply?.output ||
-      (await runSupplyAgent({
-        inventory: dataStore.state.inventory,
-        disasterOutput,
-      }));
-    const vehicleOutput =
-      dataStore.state.agentRuns.vehicle?.output ||
-      (await runVehicleAgent({
-        vehicles: dataStore.state.vehicles,
-        supplyOutput,
-        weatherOutput,
-      }));
+    const { weatherOutput, vehicleOutput } = await resolveUpstreamOutputs('route');
     inputSummary = {
       assignmentsCount: vehicleOutput.assignments.length,
       blockedCorridors: weatherOutput.blockedCorridors,

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Edit2, Eye, Plus, Trash2, X } from 'lucide-react';
 import { api } from '../services/api';
 import { StatusBadge } from '../components/StatusBadge';
@@ -22,6 +22,17 @@ export function DisastersPage({ disasters, onRefresh, notify }) {
   const [selectedIncident, setSelectedIncident] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState('');
+  const closeDialogBtnRef = useRef(null);
+
+  useEffect(() => {
+    if (!selectedIncident) return undefined;
+    closeDialogBtnRef.current?.focus();
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setSelectedIncident(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [selectedIncident]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -124,8 +135,9 @@ export function DisastersPage({ disasters, onRefresh, notify }) {
         <form onSubmit={handleSubmit} className="space-y-4" noValidate>
           {formError && (
             <div
+              id="disaster-form-error"
               role="alert"
-              className="rounded-lg border border-red-500/40 bg-red-500/10 p-3 text-xs text-red-600 dark:text-red-300"
+              className="rounded-lg border border-red-500/40 bg-red-500/10 p-3 text-xs text-red-700 dark:text-red-300"
             >
               {formError}
             </div>
@@ -142,6 +154,8 @@ export function DisastersPage({ disasters, onRefresh, notify }) {
               id="dis-title"
               type="text"
               required
+              aria-invalid={Boolean(formError && form.title.trim().length < 3)}
+              aria-describedby={formError ? 'disaster-form-error' : undefined}
               placeholder="e.g., Southpoint Flash Flood"
               value={form.title}
               onChange={(e) => setForm({ ...form, title: e.target.value })}
@@ -358,18 +372,23 @@ export function DisastersPage({ disasters, onRefresh, notify }) {
         {selectedIncident && (
           <div
             role="dialog"
-            aria-label="Incident Details"
+            aria-modal="true"
+            aria-labelledby="incident-dossier-title"
             className="rounded-xl border border-cyan-500/40 bg-white p-5 shadow-md dark:bg-navy-900"
           >
             <div className="mb-3 flex items-center justify-between">
-              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+              <h3
+                id="incident-dossier-title"
+                className="text-sm font-bold text-slate-900 dark:text-white"
+              >
                 Incident Dossier: {selectedIncident.title} ({selectedIncident.id})
               </h3>
               <button
+                ref={closeDialogBtnRef}
                 type="button"
                 onClick={() => setSelectedIncident(null)}
                 aria-label="Close incident details"
-                className="rounded-md p-1 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+                className="rounded-md p-1 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
               >
                 <X className="h-4 w-4" />
               </button>

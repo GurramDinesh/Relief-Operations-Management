@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { MapPin, Plus, ShieldCheck, Truck } from 'lucide-react';
 import { api } from '../services/api';
 import { StatusBadge } from '../components/StatusBadge';
@@ -16,8 +16,10 @@ export function VehiclesPage({ vehicles, onRefresh, notify }) {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
-  const filtered =
-    filter === 'All' ? vehicles : vehicles.filter((v) => v.status === filter);
+  const filtered = useMemo(
+    () => (filter === 'All' ? vehicles : vehicles.filter((v) => v.status === filter)),
+    [filter, vehicles]
+  );
 
   const handleAdd = async (e) => {
     e.preventDefault();
@@ -74,8 +76,9 @@ export function VehiclesPage({ vehicles, onRefresh, notify }) {
         <form onSubmit={handleAdd} className="space-y-3.5" noValidate>
           {error && (
             <div
+              id="vehicle-form-error"
               role="alert"
-              className="rounded-lg border border-red-500/40 bg-red-500/10 p-3 text-xs text-red-600 dark:text-red-300"
+              className="rounded-lg border border-red-500/40 bg-red-500/10 p-3 text-xs text-red-700 dark:text-red-300"
             >
               {error}
             </div>
@@ -92,6 +95,8 @@ export function VehiclesPage({ vehicles, onRefresh, notify }) {
               id="veh-name"
               type="text"
               required
+              aria-invalid={Boolean(error && form.name.trim().length < 2)}
+              aria-describedby={error ? 'vehicle-form-error' : undefined}
               placeholder="e.g., Vanguard Rescue 4x4"
               value={form.name}
               onChange={(e) => setForm({ ...form, name: e.target.value })}

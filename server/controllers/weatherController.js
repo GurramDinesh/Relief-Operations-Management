@@ -1,8 +1,8 @@
 import dataStore from '../services/dataStore.js';
-import { runWeatherAgent } from '../agents/weatherAgent.js';
+import { evaluateWeatherTelemetry } from '../agents/weatherAgent.js';
 
-export async function listWeather(_req, res) {
-  const analysis = await runWeatherAgent({
+export function listWeather(_req, res) {
+  const analysis = evaluateWeatherTelemetry({
     weather: dataStore.state.weather,
     disasters: dataStore.state.disasters,
   });
@@ -20,7 +20,16 @@ export async function listWeather(_req, res) {
 }
 
 export function getWeatherByLocation(req, res) {
-  const target = decodeURIComponent(req.params.location || '').toLowerCase();
+  let target;
+  try {
+    target = decodeURIComponent(req.params.location || '').trim().toLowerCase();
+  } catch {
+    return res.status(400).json({
+      success: false,
+      error: 'Invalid location encoding.',
+    });
+  }
+
   const match = dataStore.state.weather.find(
     (w) => w.location.toLowerCase() === target
   );

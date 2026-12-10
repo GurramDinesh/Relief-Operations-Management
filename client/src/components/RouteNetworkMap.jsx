@@ -41,8 +41,18 @@ export function RouteNetworkMap({
         viewBox="0 0 650 385"
         className="h-auto w-full rounded-lg bg-navy-950"
         role="img"
-        aria-label="Simulated Riverdale delivery route network graph"
+        aria-labelledby="route-map-title route-map-desc"
       >
+        <title id="route-map-title">Riverdale Emergency Delivery Corridor Graph</title>
+        <desc id="route-map-desc">
+          Simulated tactical road map connecting staging depots and disaster zones.
+          {recommendedPath.length > 0
+            ? ` Recommended safe route: ${recommendedPath.join(' to ')}.`
+            : ''}
+          {blockedPath.length > 0
+            ? ` Avoided flooded corridor: ${blockedPath.join(' to ')}.`
+            : ''}
+        </desc>
         {/* Subtle tactical grid */}
         <defs>
           <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
@@ -181,6 +191,21 @@ export function RouteNetworkMap({
           );
         })}
       </svg>
+
+      {/* Screen-reader accessible text summary of corridor topology */}
+      <div className="sr-only">
+        <h4>Corridor Flood Conditions Summary</h4>
+        <ul>
+          {nodes.map((node) => {
+            const w = weatherMap.get(node.id);
+            return (
+              <li key={node.id}>
+                {node.label}: {w ? `${w.floodRisk} flood risk, ${w.deliveryRisk} delivery risk` : node.type}
+              </li>
+            );
+          })}
+        </ul>
+      </div>
     </div>
   );
 }

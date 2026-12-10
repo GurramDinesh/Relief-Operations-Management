@@ -79,6 +79,7 @@ class DataStore {
     this.state = createRiverdaleScenario();
     this.firestoreEnabled = false;
     this._persistenceHook = null;
+    this._txQueue = Promise.resolve();
   }
 
   async init() {
@@ -179,23 +180,30 @@ class DataStore {
   }
 
   /**
-   * Executes a state mutation atomically with full snapshot rollback on any validation
-   * or persistence error so partial reservations can never occur.
+   * Executes a state mutation atomically and serially with full snapshot rollback
+   * on any validation or persistence error so partial reservations can never occur.
    */
-  async runTransaction(mutator) {
-    const snapshot = structuredClone(this.state);
-    const working = structuredClone(this.state);
+  runTransaction(mutator) {
+    const run = async () => {
+      const snapshot = structuredClone(this.state);
+      const working = structuredClone(this.state);
 
-    try {
-      const result = await mutator(working);
-      validateStateInvariants(working);
-      this.state = working;
-      await this.persistAll();
-      return result;
-    } catch (err) {
-      this.state = snapshot;
-      throw err;
-    }
+      try {
+        const result = await mutator(working);
+        validateStateInvariants(working);
+        this.state = working;
+        await this.persistAll();
+        return result;
+      } catch (err) {
+        this.state = snapshot;
+        throw err;
+      }
+    };
+
+    const nextTx = this._txQueue.then(run, run);
+    // Keep queue chain alive even if an individual transaction rejects
+    this._txQueue = nextTx.catch(() => {});
+    return nextTx;
   }
 
   addLog({ category = 'SYSTEM', actor = 'System', message, severity = 'info' }) {

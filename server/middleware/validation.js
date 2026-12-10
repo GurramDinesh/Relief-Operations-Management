@@ -14,7 +14,11 @@ const VALID_ORDER_STATUSES = [
 
 export function sanitizeString(val, maxLen = 400) {
   if (typeof val !== 'string') return '';
-  return val.replace(/[<>]/g, '').trim().slice(0, maxLen);
+  return val
+    .replace(/[\x00-\x1F\x7F]/g, ' ')
+    .replace(/[<>]/g, '')
+    .trim()
+    .slice(0, maxLen);
 }
 
 export function validateDisasterInput(body, isUpdate = false) {

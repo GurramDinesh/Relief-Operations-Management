@@ -1,6 +1,6 @@
-import React from 'react';
+import React, { memo } from 'react';
 
-export function SeverityBarChart({ breakdown = {} }) {
+export const SeverityBarChart = memo(function SeverityBarChart({ breakdown = {} }) {
   const entries = [
     { label: 'Critical', count: breakdown.Critical || 0, color: 'bg-red-500' },
     { label: 'High', count: breakdown.High || 0, color: 'bg-amber-500' },
@@ -34,9 +34,9 @@ export function SeverityBarChart({ breakdown = {} }) {
       })}
     </div>
   );
-}
+});
 
-export function InventoryOverviewChart({ items = [] }) {
+export const InventoryOverviewChart = memo(function InventoryOverviewChart({ items = [] }) {
   if (items.length === 0) {
     return (
       <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -104,9 +104,9 @@ export function InventoryOverviewChart({ items = [] }) {
       </div>
     </div>
   );
-}
+});
 
-export function FleetOverviewChart({ fleet = {} }) {
+export const FleetOverviewChart = memo(function FleetOverviewChart({ fleet = {} }) {
   const segments = [
     { label: 'Available', count: fleet.Available || 0, color: '#10b981' },
     { label: 'Assigned', count: fleet.Assigned || 0, color: '#3b82f6' },
@@ -182,4 +182,4 @@ export function FleetOverviewChart({ fleet = {} }) {
       </div>
     </div>
   );
-}
+});

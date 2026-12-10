@@ -13,6 +13,7 @@ export function TopBar({
   theme,
   onToggleTheme,
   onOpenMobile,
+  mobileOpen = false,
   onLoadDemo,
   onRunSwarm,
   loadingDemo,
@@ -25,6 +26,8 @@ export function TopBar({
         <button
           type="button"
           onClick={onOpenMobile}
+          aria-expanded={mobileOpen}
+          aria-controls="primary-sidebar"
           className="rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800 lg:hidden"
           aria-label="Open navigation menu"
         >
@@ -43,11 +46,11 @@ export function TopBar({
 
       <div className="flex flex-wrap items-center gap-2">
         <span
-          className="hidden items-center gap-1.5 rounded-md border border-slate-200 bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600 dark:border-slate-700 dark:bg-navy-850 dark:text-slate-300 xl:inline-flex"
+          className="hidden items-center gap-1.5 rounded-md border border-slate-200 bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700 dark:border-slate-700 dark:bg-navy-850 dark:text-slate-300 xl:inline-flex"
           title="Current storage backend"
         >
-          <DatabaseZap className="h-3.5 w-3.5 text-cyan-500" aria-hidden="true" />
-          {storageMode === 'FIRESTORE_LIVE' ? 'Firestore Live' : 'Local Demo Store'}
+          <DatabaseZap className="h-3.5 w-3.5 text-cyan-600 dark:text-cyan-400" aria-hidden="true" />
+          {storageMode === 'FIRESTORE_LIVE' ? 'Firestore Live' : 'Local Demo (Ephemeral)'}
         </span>
 
         <button

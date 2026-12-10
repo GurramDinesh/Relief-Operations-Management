@@ -15,12 +15,9 @@ const DELIVERY_RISK_SCORE = {
 };
 
 /**
- * AGENT 2: WEATHER INTELLIGENCE AGENT
- * Monitors rainfall, wind, flood risk, and severe weather alerts.
- * Feeds weather risk intelligence to Disaster Intelligence and Route Optimization agents.
+ * Pure deterministic weather & flood risk evaluation (used by both Weather Agent and read-only endpoints).
  */
-export async function runWeatherAgent({ weather = [], disasters = [] } = {}) {
-  const startedAt = new Date().toISOString();
+export function evaluateWeatherTelemetry({ weather = [], disasters = [] } = {}) {
   const affectedLocations = new Set(disasters.map((d) => d.affectedArea));
 
   const locationReports = weather.map((w) => {
@@ -82,15 +79,40 @@ export async function runWeatherAgent({ weather = [], disasters = [] } = {}) {
     warnings.push(`High wind speeds (>=60 km/h) in ${highWindZones.join(', ')} increase transit time.`);
   }
 
-  let aiEngine = 'Rule-Based Telemetry Engine';
-  let advisorySummary = `Weather risk is ${overallWeatherRisk}. ${severeAlerts.length} zone(s) have elevated flood or transit advisories.${
+  const advisorySummary = `Weather risk is ${overallWeatherRisk}. ${severeAlerts.length} zone(s) have elevated flood or transit advisories.${
     blockedCorridors.length ? ` Avoid ${blockedCorridors.join(', ')}.` : ''
   }`;
+
+  return {
+    overallWeatherRisk,
+    severeAlerts,
+    blockedCorridors,
+    locationReports,
+    warnings,
+    advisorySummary,
+  };
+}
+
+/**
+ * AGENT 2: WEATHER INTELLIGENCE AGENT
+ * Monitors rainfall, wind, flood risk, and severe weather alerts.
+ * Feeds weather risk intelligence to Disaster Intelligence and Route Optimization agents.
+ */
+export async function runWeatherAgent({ weather = [], disasters = [] } = {}) {
+  const startedAt = new Date().toISOString();
+  const telemetry = evaluateWeatherTelemetry({ weather, disasters });
+
+  let aiEngine = 'Rule-Based Telemetry Engine';
+  let advisorySummary = telemetry.advisorySummary;
 
   const geminiResult = await callGeminiJSON({
     systemInstruction:
       'You are the Weather Intelligence Agent for RescueNet AI. Summarize weather operational impact concisely in JSON with a single field "advisorySummary" (max 2 sentences).',
-    userPrompt: JSON.stringify({ overallWeatherRisk, severeAlerts, blockedCorridors }),
+    userPrompt: JSON.stringify({
+      overallWeatherRisk: telemetry.overallWeatherRisk,
+      severeAlerts: telemetry.severeAlerts,
+      blockedCorridors: telemetry.blockedCorridors,
+    }),
   });
 
   if (geminiResult?.advisorySummary) {
@@ -98,7 +120,7 @@ export async function runWeatherAgent({ weather = [], disasters = [] } = {}) {
     advisorySummary = geminiResult.advisorySummary;
   }
 
-  const output = {
+  return {
     agentId: 'weather',
     agentName: 'Weather Intelligence Agent',
     status: 'Completed',
@@ -106,14 +128,12 @@ export async function runWeatherAgent({ weather = [], disasters = [] } = {}) {
     aiEngine,
     dataSource: 'SIMULATED',
     isSimulated: true,
-    overallWeatherRisk,
-    severeAlertsCount: severeAlerts.length,
-    blockedCorridors,
-    severeAlerts,
-    locationReports,
+    overallWeatherRisk: telemetry.overallWeatherRisk,
+    severeAlertsCount: telemetry.severeAlerts.length,
+    blockedCorridors: telemetry.blockedCorridors,
+    severeAlerts: telemetry.severeAlerts,
+    locationReports: telemetry.locationReports,
     advisorySummary,
-    warnings,
+    warnings: telemetry.warnings,
   };
-
-  return output;
 }

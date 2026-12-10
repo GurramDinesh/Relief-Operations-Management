@@ -267,4 +267,157 @@ test('14. API error handling rejects invalid requests cleanly', async () => {
 
   const missingRoute = await apiFetch('/api/does-not-exist');
   assert.equal(missingRoute.status, 404);
+
+  // Non-object JSON body rejected
+  const arrayBody = await apiFetch('/api/disasters', {
+    method: 'POST',
+    body: JSON.stringify(['not', 'an', 'object']),
+  });
+  assert.equal(arrayBody.status, 400);
+
+  // Malformed URI encoding on weather location returns 400 instead of 500
+  const badUri = await apiFetch('/api/weather/%E0%A4%A');
+  assert.equal(badUri.status, 400);
+});
+
+test('15. Concurrent relief order approvals serialize safely with zero race or double-booking', async () => {
+  await apiFetch('/api/demo/load', { method: 'POST' });
+
+  const orderARes = await apiFetch('/api/relief-orders', {
+    method: 'POST',
+    body: JSON.stringify({
+      destination: 'Riverdale North',
+      vehicleId: 'VEH-02',
+      priority: 'High',
+      supplies: [{ itemId: 'INV-WATER', allocatedQty: 50 }],
+    }),
+  });
+  const orderBRes = await apiFetch('/api/relief-orders', {
+    method: 'POST',
+    body: JSON.stringify({
+      destination: 'Oakwood Heights',
+      vehicleId: 'VEH-02',
+      priority: 'High',
+      supplies: [{ itemId: 'INV-WATER', allocatedQty: 50 }],
+    }),
+  });
+  assert.equal(orderARes.status, 201);
+  assert.equal(orderBRes.status, 201);
+
+  const [resA, resB] = await Promise.all([
+    apiFetch(`/api/relief-orders/${orderARes.body.data.id}/approve`, { method: 'POST' }),
+    apiFetch(`/api/relief-orders/${orderBRes.body.data.id}/approve`, { method: 'POST' }),
+  ]);
+
+  const statuses = [resA.status, resB.status].sort((a, b) => a - b);
+  assert.deepEqual(statuses, [200, 409]);
+
+  // Exactly 50 units reserved (never 100) and VEH-02 assigned to the winning order only
+  const water = (await apiFetch('/api/inventory')).body.data.find((i) => i.id === 'INV-WATER');
+  assert.equal(water.reservedStock, 50);
+
+  const veh02 = (await apiFetch('/api/vehicles')).body.data.find((v) => v.id === 'VEH-02');
+  assert.equal(veh02.status, 'Assigned');
+});
+
+test('16. Full CRUD coverage: disasters, inventory, vehicles, weather, routes, agents, and pagination', async () => {
+  await apiFetch('/api/demo/load', { method: 'POST' });
+
+  // Disasters CRUD
+  const createDis = await apiFetch('/api/disasters', {
+    method: 'POST',
+    body: JSON.stringify({
+      title: 'Eastside Retaining Wall Failure',
+      disasterType: 'Landslide',
+      affectedArea: 'Oakwood Heights',
+      severity: 'High',
+      estimatedAffectedPopulation: 1800,
+      description: 'Retaining wall collapsed blocking secondary access road.',
+    }),
+  });
+  assert.equal(createDis.status, 201);
+  const disId = createDis.body.data.id;
+
+  assert.equal((await apiFetch(`/api/disasters/${disId}`)).status, 200);
+  const updateDis = await apiFetch(`/api/disasters/${disId}`, {
+    method: 'PUT',
+    body: JSON.stringify({ severity: 'Critical', status: 'Assessed' }),
+  });
+  assert.equal(updateDis.status, 200);
+  assert.equal(updateDis.body.data.severity, 'Critical');
+
+  // Cannot delete a disaster linked to an active approved relief order
+  const swarmRes = await apiFetch('/api/agents/run-all', { method: 'POST' });
+  const linkedOrder = swarmRes.body.data.agents.coordinator.reliefOrders.find(
+    (o) => o.disasterId === 'DIS-101'
+  );
+  assert.equal((await apiFetch(`/api/relief-orders/${linkedOrder.id}/approve`, { method: 'POST' })).status, 200);
+  const blockedDelete = await apiFetch('/api/disasters/DIS-101', { method: 'DELETE' });
+  assert.equal(blockedDelete.status, 409);
+
+  // Unlinked disaster deletes cleanly
+  assert.equal((await apiFetch(`/api/disasters/${disId}`, { method: 'DELETE' })).status, 200);
+
+  // Inventory create & negative stock protection
+  const newInv = await apiFetch('/api/inventory', {
+    method: 'POST',
+    body: JSON.stringify({
+      name: 'Solar Lanterns',
+      category: 'Equipment',
+      unit: 'units',
+      totalStock: 100,
+      minThreshold: 20,
+    }),
+  });
+  assert.equal(newInv.status, 201);
+  const badStock = await apiFetch(`/api/inventory/${newInv.body.data.id}`, {
+    method: 'PUT',
+    body: JSON.stringify({ adjustDelta: -150 }),
+  });
+  assert.equal(badStock.status, 400);
+
+  // Vehicle create & guard against manual Assigned status
+  const newVeh = await apiFetch('/api/vehicles', {
+    method: 'POST',
+    body: JSON.stringify({
+      name: 'Scout Utility 4x4',
+      vehicleType: 'Utility 4x4',
+      currentLocation: 'Metro Central Depot',
+      capacity: 200,
+      floodCapable: true,
+    }),
+  });
+  assert.equal(newVeh.status, 201);
+  const manualAssign = await apiFetch(`/api/vehicles/${newVeh.body.data.id}`, {
+    method: 'PUT',
+    body: JSON.stringify({ status: 'Assigned' }),
+  });
+  assert.equal(manualAssign.status, 409);
+
+  // Weather & route optimization endpoints
+  const weatherLoc = await apiFetch('/api/weather/Riverdale%20Downtown');
+  assert.equal(weatherLoc.status, 200);
+  assert.equal(weatherLoc.body.isSimulated, true);
+
+  const routeOpt = await apiFetch('/api/routes/optimize', {
+    method: 'POST',
+    body: JSON.stringify({
+      origin: 'Metro Central Depot',
+      destination: 'Riverdale Downtown',
+    }),
+  });
+  assert.equal(routeOpt.status, 200);
+  assert.equal(
+    routeOpt.body.data.recommendedRoute.pathNodes.includes('Eastbridge Crossing'),
+    false
+  );
+
+  // Single agent run & paginated system logs
+  const singleAgent = await apiFetch('/api/agents/weather/run', { method: 'POST' });
+  assert.equal(singleAgent.status, 200);
+
+  const logsPage = await apiFetch('/api/system/status?limit=2&offset=0');
+  assert.equal(logsPage.status, 200);
+  assert.ok(logsPage.body.data.activityLogs.length <= 2);
+  assert.ok(logsPage.body.data.totalLogs >= logsPage.body.data.activityLogs.length);
 });
